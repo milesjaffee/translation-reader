@@ -24,6 +24,7 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable, server time at create)
 //   - request: map (required, immutable) - { source_lang, source, target_lang, target }
 //   - result: map (required, immutable) - { source, translation, target, translated_by }
+//       translated_by: 'gemini' | 'openai' | 'google-translate' | null
 //   - shared: bool (required, false at create) - whether shares/{id} exists
 //   - anonymous: bool (required, true at create) - hide the owner's name when shared
 //   - sourceNote: string (required, <= 140 chars, '' at create) - where the text is from
@@ -106,7 +107,7 @@ service cloud.firestore {
         res.source is list && res.source.size() <= 20000 &&
         res.translation is list && res.translation.size() <= 20000 &&
         isString(res.target, 0, 50000) &&
-        (res.translated_by == null || res.translated_by in ['gemini', 'google-translate']);
+        (res.translated_by == null || res.translated_by in ['gemini', 'openai', 'google-translate']);
     }
 
     function isValidTranslation(data) {
