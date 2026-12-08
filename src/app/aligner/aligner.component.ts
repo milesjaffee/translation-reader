@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { JsonPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -20,6 +20,7 @@ export class AlignerComponent implements OnInit {
   private _api = inject(AlignerApi);
   private _store = inject(TranslationStore);
   private _auth = inject(AuthService);
+  private _timer: ReturnType<typeof setInterval> | null = null;
 
   form = new FormGroup({
     source_lang: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(10)] }),
@@ -31,6 +32,10 @@ export class AlignerComponent implements OnInit {
   /** Whether the user supplies the translation, or the server generates one. */
   hasTranslation = signal(false);
   loading = signal(false);
+  /** The step in progress ("Translating…" / "Aligning…"), shown with a timer. */
+  phase = signal<string | null>(null);
+  /** Seconds since the current phase started. */
+  elapsed = signal(0);
   status = signal('');
   request = signal<AlignRequest | null>(null);
   result = signal<AlignmentResult | null>(null);
@@ -42,6 +47,10 @@ export class AlignerComponent implements OnInit {
   /** Saved translations used, or null until loaded. */
   used = signal<number | null>(null);
   atLimit = computed(() => (this.used() ?? 0) >= CASUAL_LIMIT);
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this._setPhase(null));
+  }
 
   async ngOnInit() {
     const user = this._auth.user();
@@ -63,23 +72,33 @@ export class AlignerComponent implements OnInit {
       return;
     }
     const request = this.form.getRawValue();
-    if (!this.hasTranslation()) {
+    const needsTranslation = !this.hasTranslation();
+    if (needsTranslation) {
       request.target = '';
     }
 
     this.loading.set(true);
-    this.status.set(this.hasTranslation() ? 'Aligning…' : 'Translating and aligning…');
+    this.status.set('');
     this.result.set(null);
 
     try {
-      this.result.set(await this._api.align(request));
+      let translatedBy: AlignmentResult['translated_by'] = null;
+      let target = request.target;
+      if (needsTranslation) {
+        this._setPhase('Translating…');
+        ({ target, translated_by: translatedBy } = await this._api.translate(request));
+      }
+      this._setPhase('Aligning…');
+      const result = await this._api.align({ ...request, target });
+      // Saved requests keep target empty when the translation was generated.
+      this.result.set({ ...result, translated_by: translatedBy });
       this.request.set(request);
       this.savedId.set(null);
       this.saveError.set('');
-      this.status.set('');
     } catch (err) {
       this.status.set(`Error: ${err instanceof Error ? err.message : err}`);
     } finally {
+      this._setPhase(null);
       this.loading.set(false);
     }
   }
@@ -103,6 +122,19 @@ export class AlignerComponent implements OnInit {
       this.saveError.set(e instanceof Error ? e.message : String(e));
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /** Shows a step with a timer counting from zero, or clears it. */
+  private _setPhase(phase: string | null) {
+    if (this._timer) {
+      clearInterval(this._timer);
+      this._timer = null;
+    }
+    this.phase.set(phase);
+    this.elapsed.set(0);
+    if (phase) {
+      this._timer = setInterval(() => this.elapsed.update((s) => s + 1), 1000);
     }
   }
 }

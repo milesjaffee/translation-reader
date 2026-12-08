@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import { AlignedWord, Side } from '../alignment.model';
 import { HoverCardComponent, hasCardContent } from '../hover-card.component';
-import { precedingSpaces } from '../layout';
+import { precedingGaps } from '../layout';
 
 export interface HoveredWord {
   side: Side;
@@ -34,7 +34,7 @@ export class WordOutputComponent {
 
   hover = output<HoveredWord | null>();
 
-  spaces = computed(() => precedingSpaces(this.text(), this.words()));
+  gaps = computed(() => precedingGaps(this.text(), this.words()));
 
   private _hoveredWord = computed(() => {
     const hovered = this.hovered();
@@ -60,11 +60,11 @@ export class WordOutputComponent {
 
   /**
    * Whether a word's preceding space goes inside its span, so a run of
-   * consecutive highlighted words reads as one unbroken highlight.
+   * consecutive highlighted words on one line reads as one unbroken highlight.
    */
   joined = computed(() => {
     const hl = this.highlighted();
-    return this.spaces().map((space, i) => space && hl.has(i + 1) && hl.has(i));
+    return this.gaps().map((gap, i) => gap.space && !gap.breaks && hl.has(i + 1) && hl.has(i));
   });
 
   /** 1-based index of the word on this side that shows its card, if any. */

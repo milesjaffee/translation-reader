@@ -54,7 +54,11 @@
     <button class="cr-button" type="submit" [disabled]="loading() || form.invalid">
       {{ hasTranslation() ? 'Align' : 'Translate & align' }}
     </button>
-    <span class="status">{{ status() }}</span>
+    @if (phase(); as p) {
+      <span class="status shimmer">{{ p }} {{ elapsed() }}s</span>
+    } @else {
+      <span class="status">{{ status() }}</span>
+    }
   </div>
 </form>
 

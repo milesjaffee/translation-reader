@@ -1,6 +1,8 @@
 <div class="word-output">
   @for (w of words(); track $index) {
-    @if (spaces()[$index] && !joined()[$index]) {
+    @if (gaps()[$index].breaks; as breaks) {
+      <span class="breaks">{{ breaks }}</span>
+    } @else if (gaps()[$index].space && !joined()[$index]) {
       {{ ' ' }}
     }
     <span

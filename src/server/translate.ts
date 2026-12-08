@@ -37,6 +37,7 @@ async function translateWithLlm(provider: 'gemini' | 'openai', sourceText: strin
     system:
       `You are an expert translator. Translate the user's text from ${sourceLang} into ${targetLang}. ` +
       'Translate faithfully and naturally, keeping sentence boundaries where the target language allows. ' +
+      'Keep the line and paragraph breaks of the original. ' +
       'Reply with the translation only -- no notes, quotes, or commentary.',
     messages: [{ role: 'user', text: sourceText }],
   });

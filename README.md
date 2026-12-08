@@ -37,8 +37,8 @@ Restart `npm start` after editing `.env`.
   sentence grouping + word alignment via LLM structured output, few-shot data).
 - `src/server/llm-client.ts` — Gemini/OpenAI client wrapper and `ALIGNMENT_PROVIDER` switch.
 - `src/server/translate.ts` — machine-translation step and provider switch.
-- `src/server.ts` — Express routes: `POST /api/align` (`target` optional; requires a Firebase ID
-  token, see `src/server/verify-auth.ts`), `GET /health`. The API key is only read here and never
+- `src/server.ts` — Express routes: `POST /api/translate`, `POST /api/align` (`target` optional; both require a
+  Firebase ID token, see `src/server/verify-auth.ts`), `GET /health`. The API key is only read here and never
   reaches the browser.
 - `src/app/aligner/` — the translate form.
 - `src/app/firebase/` — Firebase config, `AuthService`, route guards, and the Firestore-backed

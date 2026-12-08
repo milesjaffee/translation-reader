@@ -9,6 +9,11 @@
   color: var(--cr-green);
 }
 
+// Holds the newlines between two words, so they render as line breaks.
+.breaks {
+  white-space: pre;
+}
+
 .word {
   position: relative;
   cursor: default;

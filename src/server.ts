@@ -32,6 +32,61 @@ app.get('/health', (_req, res) => {
 });
 
 /**
+ * Check the required string fields of a request body. Responds with a 400 and
+ * returns false if any are missing or a language code is too long.
+ */
+function validateFields(body: Record<string, unknown>, fields: string[], res: express.Response): boolean {
+  const errors: Record<string, string> = {};
+  for (const field of fields) {
+    const value = body[field];
+    if (typeof value !== 'string' || !value.trim()) {
+      errors[field] = 'This field is required.';
+    } else if (field.endsWith('_lang') && value.trim().length > 10) {
+      errors[field] = 'Ensure this field has no more than 10 characters.';
+    }
+  }
+  if (Object.keys(errors).length) {
+    res.status(400).json({ detail: 'Invalid request.', errors });
+    return false;
+  }
+  return true;
+}
+
+function sendError(e: unknown, res: express.Response) {
+  if (e instanceof AlignmentError) {
+    res.status(400).json({ detail: e.message });
+  } else if (e instanceof LlmApiError) {
+    res.status(502).json({ detail: `${LLM_PROVIDER_NAMES[e.provider]} API error: ${e.message}` });
+  } else if (e instanceof TranslateApiError) {
+    res.status(502).json({ detail: `Google Translate API error: ${e.message}` });
+  } else {
+    console.error(e);
+    res.status(500).json({ detail: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+/**
+ * Machine-translate a source text (see TRANSLATION_PROVIDER in src/server/translate.ts).
+ * Body: { source_lang, source, target_lang }
+ * Response: { target, translated_by }
+ * Requires a signed-in user (Firebase ID token), since it spends the API keys.
+ */
+app.post('/api/translate', requireUser, async (req, res) => {
+  const body = req.body ?? {};
+  if (!validateFields(body, ['source_lang', 'source', 'target_lang'], res)) {
+    return;
+  }
+
+  try {
+    const translatedBy = getTranslationProvider();
+    const target = await translate(body.source, body.source_lang.trim(), body.target_lang.trim());
+    res.json({ target, translated_by: translatedBy });
+  } catch (e) {
+    sendError(e, res);
+  }
+});
+
+/**
  * Align a source text with its translation and annotate each word.
  * Body: { source_lang, source, target_lang, target? }
  * If `target` is omitted or empty, the source is machine-translated first
@@ -41,20 +96,11 @@ app.get('/health', (_req, res) => {
  */
 app.post('/api/align', requireUser, async (req, res) => {
   const body = req.body ?? {};
-  const errors: Record<string, string> = {};
-  for (const field of ['source_lang', 'source', 'target_lang', 'target']) {
-    const value = body[field];
-    if (field === 'target' && (value === undefined || value === null || value === '')) {
-      continue;
-    }
-    if (typeof value !== 'string' || !value.trim()) {
-      errors[field] = 'This field is required.';
-    } else if (field.endsWith('_lang') && value.trim().length > 10) {
-      errors[field] = 'Ensure this field has no more than 10 characters.';
-    }
+  const fields = ['source_lang', 'source', 'target_lang'];
+  if (body.target !== undefined && body.target !== null && body.target !== '') {
+    fields.push('target');
   }
-  if (Object.keys(errors).length) {
-    res.status(400).json({ detail: 'Invalid request.', errors });
+  if (!validateFields(body, fields, res)) {
     return;
   }
 
@@ -68,16 +114,7 @@ app.post('/api/align', requireUser, async (req, res) => {
     const result = await alignDocument(client, body.source, target, sourceLang, targetLang);
     res.json({ ...result, target, translated_by: translatedBy });
   } catch (e) {
-    if (e instanceof AlignmentError) {
-      res.status(400).json({ detail: e.message });
-    } else if (e instanceof LlmApiError) {
-      res.status(502).json({ detail: `${LLM_PROVIDER_NAMES[e.provider]} API error: ${e.message}` });
-    } else if (e instanceof TranslateApiError) {
-      res.status(502).json({ detail: `Google Translate API error: ${e.message}` });
-    } else {
-      console.error(e);
-      res.status(500).json({ detail: e instanceof Error ? e.message : String(e) });
-    }
+    sendError(e, res);
   }
 });
 
