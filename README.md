@@ -8,9 +8,16 @@ on the other side. Angular port of `ai-translation-precursor-code`
 
 ```bash
 npm install
-cp .env.example .env   # then set GEMINI_API_KEY (and optionally GEMINI_MODEL)
+cp .env.example .env   # then set GEMINI_API_KEY (or OPENAI_API_KEY, see below)
 npm start              # http://localhost:4200
 ```
+
+## Alignment provider
+
+Sentence grouping and word alignment use the LLM picked by `ALIGNMENT_PROVIDER` in `.env`:
+
+- `gemini` (default) — set `GEMINI_API_KEY` (optionally `GEMINI_MODEL`).
+- `openai` — set `OPENAI_API_KEY` (optionally `OPENAI_MODEL`).
 
 ## Translation provider
 
@@ -19,6 +26,7 @@ source first and then aligns it. Pick the translator with `TRANSLATION_PROVIDER`
 in `.env`:
 
 - `gemini` (default) — one extra Gemini call.
+- `openai` — one extra OpenAI call (uses `OPENAI_API_KEY` / `OPENAI_MODEL`).
 - `google-translate` — Cloud Translation API (Basic/v2); also set `GOOGLE_TRANSLATE_API_KEY`.
 
 Restart `npm start` after editing `.env`.
@@ -26,7 +34,8 @@ Restart `npm start` after editing `.env`.
 ## Layout
 
 - `src/server/` — Node-only alignment pipeline (tokenization via `Intl.Segmenter`,
-  sentence grouping + word alignment via Gemini structured output, few-shot data).
+  sentence grouping + word alignment via LLM structured output, few-shot data).
+- `src/server/llm-client.ts` — Gemini/OpenAI client wrapper and `ALIGNMENT_PROVIDER` switch.
 - `src/server/translate.ts` — machine-translation step and provider switch.
 - `src/server.ts` — Express routes: `POST /api/align` (`target` optional; requires a Firebase ID
   token, see `src/server/verify-auth.ts`), `GET /health`. The API key is only read here and never

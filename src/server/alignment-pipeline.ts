@@ -1,35 +1,25 @@
-// Port of the precursor's alignment_pipeline.py (sections 5-7), using Gemini
-// structured output in place of OpenAI's responses.parse.
-
-import { Content, GoogleGenAI } from '@google/genai';
+// Port of the precursor's alignment_pipeline.py (sections 5-7), using
+// structured output from whichever LLM provider ALIGNMENT_PROVIDER selects.
 
 import { ALIGNMENT_EXAMPLES, GROUPING_EXAMPLES } from './few-shot';
-import { getModel } from './gemini-client';
+import { LlmClient, LlmMessage } from './llm-client';
 import { Alignment, AlignedWord, SENTENCE_GROUPING_SCHEMA, SentenceGroup, SentenceGrouping, WordAnnotation, alignmentSchema } from './schemas';
 import { CjkGranularity, numberedList, segmentSentences, tokenize } from './tokenize';
 
 /** Bad input or a model response that doesn't fit the request (maps to HTTP 400). */
 export class AlignmentError extends Error {}
 
-async function generateJson<T>(client: GoogleGenAI, systemInstruction: string, contents: Content[], schema: unknown): Promise<T> {
-  const response = await client.models.generateContent({
-    model: getModel(),
-    contents,
-    config: {
-      systemInstruction,
-      responseMimeType: 'application/json',
-      responseJsonSchema: schema,
-    },
-  });
+async function generateJson<T>(client: LlmClient, system: string, messages: LlmMessage[], schema: Record<string, unknown>): Promise<T> {
+  const text = await client.generate({ system, messages, schema });
   try {
-    return JSON.parse(response.text ?? '') as T;
+    return JSON.parse(text) as T;
   } catch {
     throw new AlignmentError('Model returned invalid JSON.');
   }
 }
 
-const user = (text: string): Content => ({ role: 'user', parts: [{ text }] });
-const model = (text: string): Content => ({ role: 'model', parts: [{ text }] });
+const user = (text: string): LlmMessage => ({ role: 'user', text });
+const model = (text: string): LlmMessage => ({ role: 'assistant', text });
 
 // =======================================================================
 // WORD-LEVEL ALIGNMENT CALL.
@@ -52,7 +42,7 @@ export function buildAlignmentPrompt(sourceTokens: string[], targetTokens: strin
   );
 }
 
-function alignmentFewShotContents(): Content[] {
+function alignmentFewShotContents(): LlmMessage[] {
   return ALIGNMENT_EXAMPLES.flatMap((ex) => [
     user(buildAlignmentPrompt(ex.sourceWords, ex.targetWords, ex.sourceLang, ex.targetLang)),
     model(JSON.stringify({ source: ex.sourceAnnot, translation: ex.targetAnnot }, null, 2)),
@@ -60,7 +50,7 @@ function alignmentFewShotContents(): Content[] {
 }
 
 export async function alignAndAnnotate(
-  client: GoogleGenAI,
+  client: LlmClient,
   sourceText: string,
   targetText: string,
   sourceLang: string,
@@ -113,7 +103,7 @@ export function buildGroupingPrompt(sourceSents: string[], targetSents: string[]
   );
 }
 
-function groupingFewShotContents(): Content[] {
+function groupingFewShotContents(): LlmMessage[] {
   return GROUPING_EXAMPLES.flatMap((ex) => [
     user(buildGroupingPrompt(ex.sourceSents, ex.targetSents, ex.sourceLang, ex.targetLang)),
     model(JSON.stringify({ groups: ex.groups })),
@@ -121,7 +111,7 @@ function groupingFewShotContents(): Content[] {
 }
 
 export async function groupSentences(
-  client: GoogleGenAI,
+  client: LlmClient,
   sourceSents: string[],
   targetSents: string[],
   sourceLang: string,
@@ -146,7 +136,7 @@ export async function groupSentences(
 // =======================================================================
 
 export async function alignDocument(
-  client: GoogleGenAI,
+  client: LlmClient,
   sourceText: string,
   targetText: string,
   sourceLang: string,

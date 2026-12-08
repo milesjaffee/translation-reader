@@ -1,28 +1,30 @@
 // Machine translation step, used when the user has no preexisting translation.
 // The provider is picked with TRANSLATION_PROVIDER in .env:
-//   - "gemini" (default): one extra Gemini call.
+//   - "gemini" (default): one extra Gemini call (GEMINI_API_KEY / GEMINI_MODEL).
+//   - "openai": one extra OpenAI call (OPENAI_API_KEY / OPENAI_MODEL).
 //   - "google-translate": Cloud Translation API (Basic/v2), needs GOOGLE_TRANSLATE_API_KEY.
-
-import { GoogleGenAI } from '@google/genai';
+// This is independent of ALIGNMENT_PROVIDER, so the two can use different APIs.
 
 import { AlignmentError } from './alignment-pipeline';
-import { getModel } from './gemini-client';
+import { getClient } from './llm-client';
 
-export type TranslationProvider = 'gemini' | 'google-translate';
+export type TranslationProvider = 'gemini' | 'openai' | 'google-translate';
+
+const TRANSLATION_PROVIDERS: TranslationProvider[] = ['gemini', 'openai', 'google-translate'];
 
 export function getTranslationProvider(): TranslationProvider {
   const provider = process.env['TRANSLATION_PROVIDER'] || 'gemini';
-  if (provider !== 'gemini' && provider !== 'google-translate') {
-    throw new Error(`Unknown TRANSLATION_PROVIDER "${provider}". Use "gemini" or "google-translate".`);
+  if (!TRANSLATION_PROVIDERS.includes(provider as TranslationProvider)) {
+    throw new Error(`Unknown TRANSLATION_PROVIDER "${provider}". Use "gemini", "openai" or "google-translate".`);
   }
-  return provider;
+  return provider as TranslationProvider;
 }
 
-export async function translate(client: GoogleGenAI, sourceText: string, sourceLang: string, targetLang: string): Promise<string> {
+export async function translate(sourceText: string, sourceLang: string, targetLang: string): Promise<string> {
   const provider = getTranslationProvider();
   const translation = provider === 'google-translate'
     ? await translateWithGoogle(sourceText, sourceLang, targetLang)
-    : await translateWithGemini(client, sourceText, sourceLang, targetLang);
+    : await translateWithLlm(provider, sourceText, sourceLang, targetLang);
 
   if (!translation.trim()) {
     throw new AlignmentError(`Translation provider "${provider}" returned an empty translation.`);
@@ -30,18 +32,15 @@ export async function translate(client: GoogleGenAI, sourceText: string, sourceL
   return translation;
 }
 
-async function translateWithGemini(client: GoogleGenAI, sourceText: string, sourceLang: string, targetLang: string): Promise<string> {
-  const response = await client.models.generateContent({
-    model: getModel(),
-    contents: [{ role: 'user', parts: [{ text: sourceText }] }],
-    config: {
-      systemInstruction:
-        `You are an expert translator. Translate the user's text from ${sourceLang} into ${targetLang}. ` +
-        'Translate faithfully and naturally, keeping sentence boundaries where the target language allows. ' +
-        'Reply with the translation only -- no notes, quotes, or commentary.',
-    },
+async function translateWithLlm(provider: 'gemini' | 'openai', sourceText: string, sourceLang: string, targetLang: string): Promise<string> {
+  const text = await getClient(provider).generate({
+    system:
+      `You are an expert translator. Translate the user's text from ${sourceLang} into ${targetLang}. ` +
+      'Translate faithfully and naturally, keeping sentence boundaries where the target language allows. ' +
+      'Reply with the translation only -- no notes, quotes, or commentary.',
+    messages: [{ role: 'user', text: sourceText }],
   });
-  return (response.text ?? '').trim();
+  return text.trim();
 }
 
 async function translateWithGoogle(sourceText: string, sourceLang: string, targetLang: string): Promise<string> {

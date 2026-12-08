@@ -2,7 +2,7 @@
 // PER-REQUEST SCHEMA -- 'latin' structurally absent where it can't apply.
 // =======================================================================
 // JSON Schema equivalents of the precursor's Pydantic models, passed to
-// Gemini as `responseJsonSchema`.
+// the LLM as its structured-output schema (see llm-client.ts).
 
 import { LATIN_SCRIPT_LANGS, baseLang } from './tokenize';
 

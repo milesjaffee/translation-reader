@@ -17,7 +17,7 @@ export interface AlignmentResult {
   translation: AlignedWord[];
   /** Translation text that was aligned (machine-generated if `translated_by` is set). */
   target: string;
-  translated_by: 'gemini' | 'google-translate' | null;
+  translated_by: 'gemini' | 'openai' | 'google-translate' | null;
 }
 
 export interface AlignRequest {

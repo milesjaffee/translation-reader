@@ -4,18 +4,17 @@ import {
   isMainModule,
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
-import { ApiError } from '@google/genai';
 import express from 'express';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { AlignmentError, alignDocument } from './server/alignment-pipeline';
-import { getClient } from './server/gemini-client';
+import { LLM_PROVIDER_NAMES, LlmApiError, getClient } from './server/llm-client';
 import { TranslateApiError, getTranslationProvider, translate } from './server/translate';
 import { requireUser } from './server/verify-auth';
 
-// Secrets (GEMINI_API_KEY etc.) live in a gitignored .env in the project root.
+// Secrets (GEMINI_API_KEY, OPENAI_API_KEY etc.) live in a gitignored .env in the project root.
 if (existsSync('.env')) {
   process.loadEnvFile('.env');
 }
@@ -38,7 +37,7 @@ app.get('/health', (_req, res) => {
  * If `target` is omitted or empty, the source is machine-translated first
  * (see TRANSLATION_PROVIDER in src/server/translate.ts).
  * Response: { source, translation, target, translated_by }
- * Requires a signed-in user (Firebase ID token), since it spends the Gemini key.
+ * Requires a signed-in user (Firebase ID token), since it spends the LLM API keys.
  */
 app.post('/api/align', requireUser, async (req, res) => {
   const body = req.body ?? {};
@@ -64,15 +63,15 @@ app.post('/api/align', requireUser, async (req, res) => {
     const sourceLang = body.source_lang.trim();
     const targetLang = body.target_lang.trim();
     const translatedBy = body.target ? null : getTranslationProvider();
-    const target: string = body.target || (await translate(client, body.source, sourceLang, targetLang));
+    const target: string = body.target || (await translate(body.source, sourceLang, targetLang));
 
     const result = await alignDocument(client, body.source, target, sourceLang, targetLang);
     res.json({ ...result, target, translated_by: translatedBy });
   } catch (e) {
     if (e instanceof AlignmentError) {
       res.status(400).json({ detail: e.message });
-    } else if (e instanceof ApiError) {
-      res.status(502).json({ detail: `Gemini API error: ${e.message}` });
+    } else if (e instanceof LlmApiError) {
+      res.status(502).json({ detail: `${LLM_PROVIDER_NAMES[e.provider]} API error: ${e.message}` });
     } else if (e instanceof TranslateApiError) {
       res.status(502).json({ detail: `Google Translate API error: ${e.message}` });
     } else {
